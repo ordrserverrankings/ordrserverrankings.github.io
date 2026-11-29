@@ -408,8 +408,7 @@ function drawFight(rows) {
   const facNames = Array.from(new Set(rows.map(({ a }) => a.faction || 'Unknown'))).sort();
   if (facNames.length < 2) { document.getElementById('fight').hidden = true; document.getElementById('tops').hidden = true; return; }
   document.getElementById('fight').hidden = false;
-  const ordrF = (rows.find(({ a }) => a.key === 'ORDR') || { a: {} }).a.faction || 'Westerlands';
-  facNames.forEach((f) => { if (!FIGHT[f]) FIGHT[f] = f === ordrF ? 'A' : (f === 'Unknown' ? 'O' : 'B'); });
+  facNames.forEach((f) => { if (!FIGHT[f]) FIGHT[f] = 'O'; });  // every faction starts as sitting out
   const pick = document.getElementById('fight-pick');
   pick.replaceChildren(...facNames.map((f) => {
     const w = document.createElement('div'); w.className = 'fp';
