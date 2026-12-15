@@ -123,12 +123,12 @@ tbody tr:last-child td { border-bottom: 0; }
 
   <section id="factions" hidden>
     <h2>Factions <small>Totals of the tracked alliances in each faction</small></h2>
-    <p class="note">Change is how much the faction's power grew since the previous day: each alliance compared with its previous reading in this campaign, adding up the alliances read both times. Median gain is the middle value of active players' power changes (logged in within the last 24 hours, and in both readings).</p>
+    <p class="note">Change is how much the faction's power grew since the previous reading day: only alliances read on both the latest day and the reading day before it are added up (an alliance missed in between is left out, so one big move isn't counted twice). Median gain is the middle value of the power changes of players who are in both of those readings.</p>
     <div class="scroll">
       <table id="fac-table">
         <thead><tr>
-          <th>Faction</th><th class="n hide-sm">Alliances</th><th class="n">Power</th><th class="n" title="Change in the faction's power since the previous day's readings">Change</th><th class="n" title="Median power change of active players (logged in within 24 hours)">Median gain</th><th class="n hide-sm">Members</th>
-          <th class="n">Active 24h</th><th class="n hide-sm">Average</th><th class="n hide-sm">Over 3M</th><th class="hide-sm">Tracked alliances</th>
+          <th>Faction</th><th class="n hide-sm">Alliances</th><th class="n">Power</th><th class="n" title="Change in the faction's power since the previous day's readings">Change</th><th class="n" title="Median power change of players in both readings">Median gain</th><th class="n hide-sm">Members</th>
+          <th class="n hide-sm">Average</th><th class="n hide-sm">Over 3M</th><th class="hide-sm">Tracked alliances</th>
         </tr></thead>
         <tbody></tbody>
       </table>
@@ -154,7 +154,7 @@ tbody tr:last-child td { border-bottom: 0; }
       <table id="cmp-table">
         <thead><tr>
           <th>Alliance</th><th class="hide-sm">Faction</th><th class="n">Power</th><th class="n">Change</th><th class="n hide-sm">Members</th>
-          <th class="n">Active 24h</th><th class="n hide-sm">Average</th><th class="n hide-sm">Over 3M</th><th class="n hide-sm">Read</th>
+          <th class="n hide-sm">Average</th><th class="n hide-sm">Over 3M</th><th class="n hide-sm">Read</th>
         </tr></thead>
         <tbody></tbody>
       </table>
@@ -211,7 +211,7 @@ tbody tr:last-child td { border-bottom: 0; }
     </div>
   </section>
 
-  <section>
+  <section id="activity-sec">
     <h2>Activity <small>Time since last login</small></h2>
     <div class="panel"><div class="chart" id="activity"></div></div>
   </section>
@@ -274,20 +274,22 @@ const total = M.reduce((a, m) => a + m.power, 0), prevTotal = PREV.members.reduc
 const sorted = [...M].sort((a, b) => b.power - a.power);
 sorted.forEach((m, i) => { m.rank = i + 1; m.share = m.power / total; });
 const median = N % 2 ? sorted[(N - 1) / 2].power : (sorted[N / 2 - 1].power + sorted[N / 2].power) / 2;
+const HAS_LOGIN = M.some((m) => m.login != null);
 const in24 = M.filter((m) => m.login != null && m.login <= 1440).length, in3d = M.filter((m) => m.login != null && m.login <= 4320).length, in1 = M.filter((m) => m.login != null && m.login <= 60).length;
-document.getElementById('basis').textContent = (FIRST ? `First reading ${dlabel(CUR.date)}. ` : `Reading from ${dlabel(CUR.date)}, compared with ${dlabel(PREV.date)}. `) + `Last login times are as the game showed them at each reading.`;
+document.getElementById('basis').textContent = (FIRST ? `First reading ${dlabel(CUR.date)}. ` : `Reading from ${dlabel(CUR.date)}, compared with ${dlabel(PREV.date)}. `) + (HAS_LOGIN ? `Last login times are as the game showed them at each reading.` : '');
 document.getElementById('eyebrow').textContent = `[${A.tag}] ${A.name} \u00b7 ${N}/50 members`;
 document.getElementById('lead').textContent =
   `${A.name} holds ${mil(total, 1)} power across ${N} members` + (FIRST ? '. ' : `, ${sgn(total - prevTotal)} ${SINCE}. `) +
-  `${in24} of ${N} members logged in within the last 24 hours.`;
+  (HAS_LOGIN ? `${in24} of ${N} members logged in within the last 24 hours.` : '');
 
 const kp = [
   ['Total power', fmt(total), FIRST ? 'First reading' : `<span class="${total >= prevTotal ? 'up' : 'down'}">${sgn(total - prevTotal)} (${sgn((total / prevTotal - 1) * 100, (v) => v.toFixed(2))}%) ${SINCE}</span>`],
   ['Average member', mil(total / N), `Median ${mil(median)}`],
   ['Members over 3M', String(M.filter((m) => m.power >= 3e6).length), `${M.filter((m) => m.power >= 3.5e6).length} over 3.5M`],
+].concat(HAS_LOGIN ? [
   ['Active in 24h', in24 + ' / ' + N, `${in1} within the last hour`],
   ['Active in 3 days', in3d + ' / ' + N, `${N - in3d} inactive longer`],
-];
+] : []);
 document.getElementById('kpis').innerHTML = kp.map(([l, v, s]) => `<div class="kpi"><span class="l">${l}</span><span class="v">${v}</span><span class="s">${s}</span></div>`).join('');
 
 const NS = 'http://www.w3.org/2000/svg';
@@ -359,7 +361,8 @@ function drawAll() {
     return { label: l, value: p / total, text: (p / total * 100).toFixed(1) + '% · ' + mil(p, 1), color: css('--bar') }; }),
     { title: 'Share of total power by rank group', aria: 'Share of power held by each rank group' });
 
-  // Activity buckets
+  // Activity buckets (the game shows login times only for your own alliance's members)
+  document.getElementById('activity-sec').hidden = !HAS_LOGIN;
   const buckets = [['Under 1 hour', 0, 60], ['1–6 hours', 61, 360], ['6–24 hours', 361, 1440], ['1–3 days', 1441, 4320], ['Over 3 days', 4321, 1e9]];
   hbars(document.getElementById('activity'), buckets.map(([l, a, b]) => { const ms = M.filter((m) => m.login >= a && m.login <= b);
     return { label: l, value: ms.length, text: ms.length + (ms.length === 1 ? ' member' : ' members'), color: b > 1440 ? css('--bad') : css('--bar'), tip: ms.map((m) => m.name + ' (' + ago(m.login) + ')').join('<br>') || 'Nobody' }; }),
@@ -434,7 +437,7 @@ function drawFight(rows) {
     const h = document.createElement('h3'); h.textContent = label + ' '; const who = document.createElement('span'); who.className = 'who';
     who.textContent = S.facs.length ? S.facs.join(' + ') : 'No faction yet'; h.appendChild(who);
     const dl = document.createElement('dl');
-    [['Total power', milG(S.tot), 'tot'], ['Players', fmtG(S.n), 'n'], ['Active in 24h', fmtG(S.act), 'act'], ['Players over 3M', fmtG(S.over3), 'over3'],
+    [['Total power', milG(S.tot), 'tot'], ['Players', fmtG(S.n), 'n'], ['Players over 3M', fmtG(S.over3), 'over3'],
      ['Average player', milG(S.avg, 2), 'avg'], ['Alliances', fmtG(S.alliances), 'alliances']].forEach(([k, v, key]) => {
       const dt = document.createElement('dt'); dt.textContent = k; const dd = document.createElement('dd'); dd.textContent = v;
       if (A.n && B.n && better(key) === me) dd.className = 'win'; dl.append(dt, dd); });
@@ -474,20 +477,28 @@ if (MODE === 'all' && ALS.length > 1) {
     const td = (t, c) => { const e = document.createElement('td'); if (c) e.className = c; e.textContent = t; tr.appendChild(e); return e; };
     allianceCell(tr, a.tag, a.name); td(a.faction || 'Unknown', 'muted hide-sm'); td(milG(s.tot), 'n');
     td(s.change == null ? '' : sgnG(s.change), 'n ' + (s.change > 0 ? 'up' : s.change < 0 ? 'down' : ''));
-    td(s.n, 'n hide-sm'); td(s.act, 'n'); td(milG(s.avg, 2), 'n hide-sm'); td(s.over3, 'n hide-sm'); td(dlab(s.date), 'n muted hide-sm');
+    td(s.n, 'n hide-sm'); td(milG(s.avg, 2), 'n hide-sm'); td(s.over3, 'n hide-sm'); td(dlab(s.date), 'n muted hide-sm');
     tr.tabIndex = 0; tr.onclick = () => { location.hash = a.key; }; tr.onkeydown = (e) => { if (e.key === 'Enter') location.hash = a.key; };
     return tr;
   }));
   const FACS = ['Westerlands', 'The Vale', 'Stormlands'];
   const FCOL = window.FCOL_ALL;
   const facs = {};
+  const lastSnaps = rows.map(({ a }) => a.snaps[a.snaps.length - 1]);
+  const DAY = lastSnaps.reduce((m, c) => (c.date > m ? c.date : m), '');
+  const CAMP = (lastSnaps.find((c) => c.date === DAY) || {}).campaign;
+  // previous reading day: the latest earlier day on which at least half of today's alliances were read
+  // (a stray test reading of one or two alliances doesn't count as a reading day)
+  const today = rows.filter(({ a }) => a.snaps[a.snaps.length - 1].date === DAY);
+  const cnt = {}; today.forEach(({ a }) => new Set(a.snaps.filter((q) => q.date < DAY && q.campaign === CAMP).map((q) => q.date)).forEach((d) => { cnt[d] = (cnt[d] || 0) + 1; }));
+  const PDAY = Object.keys(cnt).sort().reverse().find((d) => cnt[d] * 2 >= today.length) || '';
   rows.forEach(({ a, s }) => { const f = a.faction || 'Unknown'; const x = facs[f] || (facs[f] = { f, n: 0, tot: 0, mem: 0, act: 0, over3: 0, names: [], gains: [] });
     x.n++; x.tot += s.tot; x.mem += s.n; x.act += s.act; x.over3 += s.over3; x.names.push(a.tag);
     // per-player change against this alliance's previous reading in the same campaign
-    const S = a.snaps, c = S[S.length - 1], p = [...S].reverse().find((q) => q !== c && q.campaign === c.campaign);
-    if (p) {
+    const S = a.snaps, c = S[S.length - 1], p = [...S].reverse().find((q) => q.date === PDAY && q.campaign === c.campaign);
+    if (p && c.date === DAY) {
       const prev = new Map(p.members.map((m) => [m.name, m.power]));
-      c.members.forEach((m) => { if (prev.has(m.name) && m.login != null && m.login <= 1440) x.gains.push(m.power - prev.get(m.name)); });
+      c.members.forEach((m) => { if (prev.has(m.name)) x.gains.push(m.power - prev.get(m.name)); });
       x.change = (x.change || 0) + (c.members.reduce((q, m) => q + m.power, 0) - p.members.reduce((q, m) => q + m.power, 0));
       x.changed = (x.changed || 0) + 1;
     } });
@@ -502,7 +513,7 @@ if (MODE === 'all' && ALS.length > 1) {
     const mg = median(x.gains);
     td(x.n, 'n hide-sm'); td(milG(x.tot), 'n');
     const ch = td(x.changed ? kfmt(x.change) : '', 'n ' + (x.change > 0 ? 'up' : x.change < 0 ? 'down' : '')); if (x.changed) ch.title = `${x.changed} of ${x.n} alliances compared`;
-    const g = td(mg == null ? '' : kfmt(mg), 'n ' + (mg > 0 ? 'up' : mg < 0 ? 'down' : '')); if (x.gains.length) g.title = x.gains.length + ' active players compared'; td(x.mem, 'n hide-sm'); td(x.act, 'n'); td(milG(x.tot / Math.max(1, x.mem), 2), 'n hide-sm'); td(x.over3, 'n hide-sm'); td(x.names.join(', '), 'muted hide-sm');
+    const g = td(mg == null ? '' : kfmt(mg), 'n ' + (mg > 0 ? 'up' : mg < 0 ? 'down' : '')); if (x.gains.length) g.title = x.gains.length + ' players compared'; td(x.mem, 'n hide-sm'); td(milG(x.tot / Math.max(1, x.mem), 2), 'n hide-sm'); td(x.over3, 'n hide-sm'); td(x.names.join(', '), 'muted hide-sm');
     return tr;
   }));
   const drawFac = () => {
